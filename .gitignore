@@ -1,0 +1,6 @@
+terraform.tfvars
+.terraform/
+terraform.tfstate.backup
+.terraform.lock.hcl
+terraform.tfstate
+main.tfplan
