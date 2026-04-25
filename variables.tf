@@ -1,19 +1,45 @@
-variable "tenant_domain" {
+variable "tenant_id" {
   type        = string
-  description = "Verified tenant domain, for example lyuklyanigor1806gmail.onmicrosoft.com"
+  description = "Azure tenant ID used by the AzureRM provider."
 }
 
-variable "owner_object_id" {
+variable "subscription_id" {
   type        = string
-  description = "Object ID of your Entra user that will own the group"
+  description = "Subscription ID used by Terraform to authenticate to Azure."
 }
 
-variable "guest_email" {
+variable "management_group_id" {
   type        = string
-  description = "External guest email address"
+  description = "Unique management group ID."
+  default     = "az104-mg1"
 }
 
-variable "guest_display_name" {
+variable "management_group_display_name" {
   type        = string
-  description = "Display name for the invited guest"
+  description = "Management group display name."
+  default     = "az104-mg1"
+}
+
+variable "helpdesk_group_display_name" {
+  type        = string
+  description = "Microsoft Entra security group that receives the role assignments."
+  default     = "helpdesk"
+}
+
+variable "helpdesk_group_description" {
+  type        = string
+  description = "Description for the helpdesk group."
+  default     = "Help Desk group for Azure RBAC assignments."
+}
+
+variable "custom_support_request_role_name" {
+  type        = string
+  description = "Name of the custom Azure RBAC role."
+  default     = "Custom Support Request"
+}
+
+variable "custom_support_request_role_description" {
+  type        = string
+  description = "Description of the custom Azure RBAC role."
+  default     = "A custom contributor role for support requests."
 }

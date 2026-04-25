@@ -1,73 +1,80 @@
-resource "msgraph_resource" "az104_user1" {
-  url = "users"
+resource "azurerm_management_group" "az104" {
+  name         = "az104-mg1"
+  display_name = "az104-mg1"
 
-  body = {
-    accountEnabled    = true
-    displayName       = "az104-user1"
-    mailNickname      = "az104-user1"
-    userPrincipalName = "az104-user1@${var.tenant_domain}"
-    jobTitle          = "IT Lab Administrator"
-    department        = "IT"
-    usageLocation     = "US"
-    passwordProfile = {
-      forceChangePasswordNextSignIn = true
-      password                      = "ChangeMe!123456789"
-    }
-  } 
-}
-
-resource "msgraph_resource" "guest_user" {
-  url = "users"
-
-  body = {
-    accountEnabled    = true
-    displayName       = var.guest_display_name
-    mailNickname      = replace(lower(var.guest_email), "@", ".")
-    userPrincipalName = "${replace(lower(split("@", var.guest_email)[0]), " ", "")}@${var.tenant_domain}"
-    jobTitle          = "IT Lab Administrator"
-    department        = "IT"
-    usageLocation     = "US"
-    passwordProfile = {
-      forceChangePasswordNextSignIn = true
-      password                      = "ChangeMe!123456789"
-    }
+  timeouts {
+    create = "30m"
+    delete = "30m"
   }
 }
 
-resource "msgraph_resource" "it_lab_admins" {
+resource "msgraph_resource" "helpdesk_group" {
   url = "groups"
 
   body = {
-    displayName     = "IT Lab Administrators"
-    description     = "Administrators that manage the IT lab"
+    displayName     = "helpdesk"
+    description     = "Help Desk group for Azure RBAC assignments."
     mailEnabled     = false
-    mailNickname    = "it-lab-administrators"
+    mailNickname    = replace(lower("helpdesk"), " ", "-")
     securityEnabled = true
   }
 }
 
-resource "msgraph_resource" "it_lab_admins_member_user1" {
-  url = "groups/${msgraph_resource.it_lab_admins.id}/members/$ref"
-
-  body = {
-    "@odata.id" = "https://graph.microsoft.com/v1.0/directoryObjects/${msgraph_resource.az104_user1.id}"
-  }
+resource "azurerm_role_assignment" "vm_contributor" {
+  scope                = azurerm_management_group.az104.id
+  role_definition_name = "Virtual Machine Contributor"
+  principal_id         = msgraph_resource.helpdesk_group.id
 
   depends_on = [
-    msgraph_resource.az104_user1,
-    msgraph_resource.it_lab_admins
+    azurerm_management_group.az104,
+    msgraph_resource.helpdesk_group,
   ]
 }
 
-resource "msgraph_resource" "it_lab_admins_member_guest" {
-  url = "groups/${msgraph_resource.it_lab_admins.id}/members/$ref"
+resource "azurerm_role_definition" "custom_support_request" {
+  name        = "Custom Support Request"
+  scope       = azurerm_management_group.az104.id
+  description = "A custom contributor role for support requests."
 
-  body = {
-    "@odata.id" = "https://graph.microsoft.com/v1.0/directoryObjects/${msgraph_resource.guest_user.id}"
+  permissions {
+    actions = [
+      "Microsoft.Authorization/*/read",
+      "Microsoft.Resources/subscriptions/resourceGroups/read",
+      "Microsoft.Support/*",
+    ]
+
+    not_actions = [
+      "Microsoft.Support/register/action",
+    ]
   }
 
-  depends_on = [
-    msgraph_resource.guest_user,
-    msgraph_resource.it_lab_admins
+  assignable_scopes = [
+    azurerm_management_group.az104.id,
   ]
+}
+
+resource "azurerm_role_assignment" "custom_support_request" {
+  scope              = azurerm_management_group.az104.id
+  role_definition_id = azurerm_role_definition.custom_support_request.role_definition_resource_id
+  principal_id       = msgraph_resource.helpdesk_group.id
+
+  depends_on = [
+    azurerm_role_definition.custom_support_request,
+    msgraph_resource.helpdesk_group,
+  ]
+}
+
+output "management_group_id" {
+  value       = azurerm_management_group.az104.id
+  description = "Created management group scope."
+}
+
+output "helpdesk_group_object_id" {
+  value       = msgraph_resource.helpdesk_group.id
+  description = "Object ID of the created Help Desk group."
+}
+
+output "custom_support_request_role_id" {
+  value       = azurerm_role_definition.custom_support_request.role_definition_resource_id
+  description = "Resource ID of the custom RBAC role."
 }
