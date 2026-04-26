@@ -1,80 +1,93 @@
-resource "azurerm_management_group" "az104" {
-  name         = "az104-mg1"
-  display_name = "az104-mg1"
-
-  timeouts {
-    create = "30m"
-    delete = "30m"
+locals {
+  resource_tags = {
+    (var.cost_center_tag_name) = var.cost_center_tag_value
   }
 }
 
-resource "msgraph_resource" "helpdesk_group" {
-  url = "groups"
+#
+resource "azurerm_resource_group" "lab" {
+  name     = var.resource_group_name
+  location = var.location
+  tags     = local.resource_tags
+}
 
-  body = {
-    displayName     = "helpdesk"
-    description     = "Help Desk group for Azure RBAC assignments."
-    mailEnabled     = false
-    mailNickname    = replace(lower("helpdesk"), " ", "-")
-    securityEnabled = true
+#
+data "azurerm_policy_definition" "require_tag_and_value" {
+  display_name = "Require a tag and its value on resources"
+}
+
+resource "azurerm_resource_group_policy_assignment" "require_cost_center" {
+  name                 = "require-cost-center-tag-and-value"
+  display_name         = "Require Cost Center tag and its value on resources"
+  resource_group_id    = azurerm_resource_group.lab.id
+  policy_definition_id = data.azurerm_policy_definition.require_tag_and_value.id
+  enforce              = true
+
+  parameters = jsonencode({
+    tagName = {
+      value = var.cost_center_tag_name
+    }
+    tagValue = {
+      value = var.cost_center_tag_value
+    }
+  })
+}
+
+#
+data "azurerm_policy_definition" "inherit_tag_if_missing" {
+  display_name = "Inherit a tag from the resource group if missing"
+}
+
+resource "azurerm_resource_group_policy_assignment" "inherit_cost_center" {
+  name                 = "inherit-cost-center-tag-if-missing"
+  display_name         = "Inherit the Cost Center tag and its value 000 from the resource group if missing"
+  description          = "Inherit the Cost Center tag and its value 000 from the resource group if missing"
+  resource_group_id    = azurerm_resource_group.lab.id
+  policy_definition_id = data.azurerm_policy_definition.inherit_tag_if_missing.id
+  enforce              = true
+  location             = var.location
+
+  identity {
+    type = "SystemAssigned"
   }
+
+  parameters = jsonencode({
+    tagName = {
+      value = var.cost_center_tag_name
+    }
+  })
 }
 
-resource "azurerm_role_assignment" "vm_contributor" {
-  scope                = azurerm_management_group.az104.id
-  role_definition_name = "Virtual Machine Contributor"
-  principal_id         = msgraph_resource.helpdesk_group.id
-
-  depends_on = [
-    azurerm_management_group.az104,
-    msgraph_resource.helpdesk_group,
-  ]
+resource "azurerm_resource_group_policy_remediation" "inherit_cost_center" {
+  name                = "remediate-inherit-cost-center-tag"
+  resource_group_id   = azurerm_resource_group.lab.id
+  policy_assignment_id = azurerm_resource_group_policy_assignment.inherit_cost_center.id
 }
 
-resource "azurerm_role_definition" "custom_support_request" {
-  name        = "Custom Support Request"
-  scope       = azurerm_management_group.az104.id
-  description = "A custom contributor role for support requests."
-
-  permissions {
-    actions = [
-      "Microsoft.Authorization/*/read",
-      "Microsoft.Resources/subscriptions/resourceGroups/read",
-      "Microsoft.Support/*",
-    ]
-
-    not_actions = [
-      "Microsoft.Support/register/action",
-    ]
-  }
-
-  assignable_scopes = [
-    azurerm_management_group.az104.id,
-  ]
+#
+resource "azurerm_management_lock" "rg_lock" {
+  name       = "rg-lock"
+  scope      = azurerm_resource_group.lab.id
+  lock_level = "CanNotDelete"
+  notes      = "Protect az104-rg2 from accidental deletion."
 }
 
-resource "azurerm_role_assignment" "custom_support_request" {
-  scope              = azurerm_management_group.az104.id
-  role_definition_id = azurerm_role_definition.custom_support_request.role_definition_resource_id
-  principal_id       = msgraph_resource.helpdesk_group.id
-
-  depends_on = [
-    azurerm_role_definition.custom_support_request,
-    msgraph_resource.helpdesk_group,
-  ]
+output "resource_group_id" {
+  value       = azurerm_resource_group.lab.id
+  description = "The lab resource group ID."
 }
 
-output "management_group_id" {
-  value       = azurerm_management_group.az104.id
-  description = "Created management group scope."
+output "require_policy_assignment_id" {
+  value       = azurerm_resource_group_policy_assignment.require_cost_center.id
+  description = "ID of the deny policy assignment."
 }
 
-output "helpdesk_group_object_id" {
-  value       = msgraph_resource.helpdesk_group.id
-  description = "Object ID of the created Help Desk group."
+output "inherit_policy_assignment_id" {
+  value       = azurerm_resource_group_policy_assignment.inherit_cost_center.id
+  description = "ID of the modify policy assignment."
 }
 
-output "custom_support_request_role_id" {
-  value       = azurerm_role_definition.custom_support_request.role_definition_resource_id
-  description = "Resource ID of the custom RBAC role."
+output "resource_lock_id" {
+  value       = azurerm_management_lock.rg_lock.id
+  description = "ID of the resource group lock."
 }
