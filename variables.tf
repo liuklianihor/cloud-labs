@@ -5,7 +5,7 @@ variable "tenant_id" {
 
 variable "subscription_id" {
   type        = string
-  description = "Subscription ID used by Terraform to authenticate to Azure."
+  description = "Azure subscription ID used by the AzureRM provider."
 }
 
 variable "location" {
@@ -17,17 +17,11 @@ variable "location" {
 variable "resource_group_name" {
   type        = string
   description = "Name of the lab resource group."
-  default     = "az104-rg2"
+  default     = "az104-rg3"
 }
 
-variable "cost_center_tag_name" {
-  type        = string
-  description = "Name of the cost center tag."
-  default     = "Cost Center"
-}
-
-variable "cost_center_tag_value" {
-  type        = string
-  description = "Value of the cost center tag."
-  default     = "000"
+variable "disk_size_gb" {
+  type        = number
+  description = "Disk size in GiB for the managed disks."
+  default     = 32
 }
