@@ -11,19 +11,19 @@ variable "subscription_id" {
 variable "location" {
   type        = string
   description = "Azure region."
-  default     = "eastus"
+  default     = "North Europe"
 }
 
 variable "resource_group_name" {
   type        = string
   description = "Resource group."
-  default     = "az104-rg5"
+  default     = "az104-rg6"
 }
 
 variable "admin_username" {
   type        = string
   description = "Local admin user name for the Windows VMs."
-  default     = "localadmin"
+  default     = "adminuser"
 }
 
 variable "admin_password" {
@@ -31,4 +31,10 @@ variable "admin_password" {
   description = "Local admin password for the Windows VMs."
   sensitive   = true
   default     = "ChangeMe!123456789"
+}
+
+variable "vm_size" {
+  type        = string
+  description = "Virtual machine size."
+  default     = "Standard_D2s_v3"
 }
