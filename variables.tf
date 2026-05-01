@@ -11,30 +11,29 @@ variable "subscription_id" {
 variable "location" {
   type        = string
   description = "Azure region."
-  default     = "North Europe"
+  default     = "East US"
 }
 
 variable "resource_group_name" {
   type        = string
   description = "Resource group."
-  default     = "az104-rg6"
+  default     = "az104-rg7"
 }
 
-variable "admin_username" {
+variable "storage_account_prefix" {
   type        = string
-  description = "Local admin user name for the Windows VMs."
-  default     = "adminuser"
+  description = "Prefix for the globally unique storage account name."
+  default     = "stlab6"
 }
 
-variable "admin_password" {
-  type        = string
-  description = "Local admin password for the Windows VMs."
-  sensitive   = true
-  default     = "ChangeMe!123456789"
+variable "vnet_address_space" {
+  type        = list(string)
+  description = "Address space."
+  default     = ["10.70.0.0/16"]
 }
 
-variable "vm_size" {
-  type        = string
-  description = "Virtual machine size."
-  default     = "Standard_D2s_v3"
+variable "subnet_address_prefix" {
+  type        = list(string)
+  description = "Address prefix for the storage subnet."
+  default     = ["10.70.1.0/24"]
 }
