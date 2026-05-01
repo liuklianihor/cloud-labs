@@ -10,41 +10,25 @@ variable "subscription_id" {
 
 variable "location" {
   type        = string
-  description = "Azure region.."
+  description = "Azure region."
   default     = "eastus"
 }
 
 variable "resource_group_name" {
   type        = string
-  description = "Name of the shared resource group."
-  default     = "az104-rg4"
+  description = "Resource group."
+  default     = "az104-rg5"
 }
 
-variable "core_vnet_name" {
+variable "admin_username" {
   type        = string
-  description = "Name of the Core Services virtual network."
-  default     = "CoreServicesVnet"
+  description = "Local admin user name for the Windows VMs."
+  default     = "localadmin"
 }
 
-variable "manufacturing_vnet_name" {
+variable "admin_password" {
   type        = string
-  description = "Name of the Manufacturing virtual network."
-  default     = "ManufacturingVnet"
-}
-
-variable "public_dns_zone_name" {
-  type    = string
-  default = "contoso-lab-liuklian.com"
-}
-
-variable "private_dns_zone_name" {
-  type        = string
-  description = "Private Azure DNS zone name."
-  default     = "private.contoso.com"
-}
-
-variable "sensor_vm_ip" {
-  type        = string
-  description = "IP address used in the DNS A records."
-  default     = "10.1.1.4"
+  description = "Local admin password for the Windows VMs."
+  sensitive   = true
+  default     = "ChangeMe!123456789"
 }

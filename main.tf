@@ -1,33 +1,19 @@
 locals {
-  core_services_vnet = {
-    name          = var.core_vnet_name
-    address_space = ["10.20.0.0/16"]
-    subnets = {
-      shared_services = {
-        name             = "SharedServicesSubnet"
-        address_prefixes = ["10.20.10.0/24"]
-      }
-      database = {
-        name             = "DatabaseSubnet"
-        address_prefixes = ["10.20.20.0/24"]
-      }
-    }
-  }
+  core_vnet_name         = "CoreServicesVnet"
+  manufacturing_vnet_name   = "ManufacturingVnet"
 
-  manufacturing_vnet = {
-    name          = var.manufacturing_vnet_name
-    address_space = ["10.30.0.0/16"]
-    subnets = {
-      sensor_1 = {
-        name             = "SensorSubnet1"
-        address_prefixes = ["10.30.20.0/24"]
-      }
-      sensor_2 = {
-        name             = "SensorSubnet2"
-        address_prefixes = ["10.30.21.0/24"]
-      }
-    }
-  }
+  core_vnet_address_space      = ["10.0.0.0/16"]
+  manufacturing_address_space   = ["172.16.0.0/16"]
+
+  core_subnet_name             = "Core"
+  core_subnet_prefix           = ["10.0.0.0/24"]
+  perimeter_subnet_name        = "Perimeter"
+  perimeter_subnet_prefix      = ["10.0.1.0/24"]
+
+  manufacturing_subnet_name    = "Manufacturing"
+  manufacturing_subnet_prefix   = ["172.16.0.0/24"]
+
+  rt_name = "rt-CoreServices"
 }
 
 resource "azurerm_resource_group" "lab" {
@@ -35,156 +21,175 @@ resource "azurerm_resource_group" "lab" {
   location = var.location
 }
 
-#
-resource "azurerm_virtual_network" "core_services" {
-  name                = local.core_services_vnet.name
+resource "azurerm_virtual_network" "core" {
+  name                = local.core_vnet_name
   location            = azurerm_resource_group.lab.location
-  resource_group_name  = azurerm_resource_group.lab.name
-  address_space       = local.core_services_vnet.address_space
+  resource_group_name = azurerm_resource_group.lab.name
+  address_space       = local.core_vnet_address_space
 }
 
-resource "azurerm_subnet" "core_shared_services" {
-  name                 = local.core_services_vnet.subnets.shared_services.name
+resource "azurerm_subnet" "core" {
+  name                 = local.core_subnet_name
   resource_group_name  = azurerm_resource_group.lab.name
-  virtual_network_name = azurerm_virtual_network.core_services.name
-  address_prefixes     = local.core_services_vnet.subnets.shared_services.address_prefixes
+  virtual_network_name = azurerm_virtual_network.core.name
+  address_prefixes     = local.core_subnet_prefix
 }
 
-resource "azurerm_subnet" "core_database" {
-  name                 = local.core_services_vnet.subnets.database.name
+resource "azurerm_subnet" "perimeter" {
+  name                 = local.perimeter_subnet_name
   resource_group_name  = azurerm_resource_group.lab.name
-  virtual_network_name = azurerm_virtual_network.core_services.name
-  address_prefixes     = local.core_services_vnet.subnets.database.address_prefixes
+  virtual_network_name = azurerm_virtual_network.core.name
+  address_prefixes     = local.perimeter_subnet_prefix
 }
 
-#
 resource "azurerm_virtual_network" "manufacturing" {
-  name                = local.manufacturing_vnet.name
+  name                = local.manufacturing_vnet_name
   location            = azurerm_resource_group.lab.location
-  resource_group_name  = azurerm_resource_group.lab.name
-  address_space       = local.manufacturing_vnet.address_space
+  resource_group_name = azurerm_resource_group.lab.name
+  address_space       = local.manufacturing_address_space
 }
 
-resource "azurerm_subnet" "manufacturing_sensor_1" {
-  name                 = local.manufacturing_vnet.subnets.sensor_1.name
-  resource_group_name  = azurerm_resource_group.lab.name
-  virtual_network_name = azurerm_virtual_network.manufacturing.name
-  address_prefixes     = local.manufacturing_vnet.subnets.sensor_1.address_prefixes
-}
-
-resource "azurerm_subnet" "manufacturing_sensor_2" {
-  name                 = local.manufacturing_vnet.subnets.sensor_2.name
+resource "azurerm_subnet" "manufacturing" {
+  name                 = local.manufacturing_subnet_name
   resource_group_name  = azurerm_resource_group.lab.name
   virtual_network_name = azurerm_virtual_network.manufacturing.name
-  address_prefixes     = local.manufacturing_vnet.subnets.sensor_2.address_prefixes
+  address_prefixes     = local.manufacturing_subnet_prefix
 }
 
-#
-resource "azurerm_application_security_group" "asg_web" {
-  name                = "asg-web"
+resource "azurerm_network_interface" "core_vm" {
+  name                = "CoreServicesVM-nic"
   location            = azurerm_resource_group.lab.location
   resource_group_name = azurerm_resource_group.lab.name
+
+  ip_configuration {
+    name                          = "ipconfig1"
+    subnet_id                     = azurerm_subnet.core.id
+    private_ip_address_allocation = "Dynamic"
+  }
 }
 
-resource "azurerm_network_security_group" "secure" {
-  name                = "myNSGSecure"
+resource "azurerm_network_interface" "manufacturing_vm" {
+  name                = "ManufacturingVM-nic"
   location            = azurerm_resource_group.lab.location
   resource_group_name = azurerm_resource_group.lab.name
+
+  ip_configuration {
+    name                          = "ipconfig1"
+    subnet_id                     = azurerm_subnet.manufacturing.id
+    private_ip_address_allocation = "Dynamic"
+  }
 }
 
-resource "azurerm_network_security_rule" "allow_asg" {
-  name                        = "AllowASG"
-  priority                    = 100
-  direction                   = "Inbound"
-  access                      = "Allow"
-  protocol                    = "Tcp"
-  source_port_range           = "*"
-  destination_port_ranges     = ["80", "443"]
-  source_application_security_group_ids = [azurerm_application_security_group.asg_web.id]
-  destination_address_prefix  = "*"
-  resource_group_name         = azurerm_resource_group.lab.name
-  network_security_group_name  = azurerm_network_security_group.secure.name
-}
-
-resource "azurerm_network_security_rule" "deny_internet_outbound" {
-  name                        = "DenyInternetOutbound"
-  priority                    = 4096
-  direction                   = "Outbound"
-  access                      = "Deny"
-  protocol                    = "*"
-  source_port_range           = "*"
-  destination_port_range      = "*"
-  source_address_prefix       = "*"
-  destination_address_prefix  = "Internet"
-  resource_group_name         = azurerm_resource_group.lab.name
-  network_security_group_name = azurerm_network_security_group.secure.name
-}
-
-resource "azurerm_subnet_network_security_group_association" "core_shared_services" {
-  subnet_id                 = azurerm_subnet.core_shared_services.id
-  network_security_group_id = azurerm_network_security_group.secure.id
-}
-
-#
-resource "azurerm_dns_zone" "public" {
-  name                = var.public_dns_zone_name
+resource "azurerm_windows_virtual_machine" "core" {
+  name                = "CoreServicesVM"
+  computer_name       = "CoreServicesVM"
+  location            = azurerm_resource_group.lab.location
   resource_group_name = azurerm_resource_group.lab.name
+  size                = "Standard_D2s_v3"
+  admin_username      = var.admin_username
+  admin_password      = var.admin_password
+  network_interface_ids = [azurerm_network_interface.core_vm.id]
+
+  provision_vm_agent         = true
+  allow_extension_operations  = true
+  source_image_reference {
+    publisher = "MicrosoftWindowsServer"
+    offer     = "WindowsServer"
+    sku       = "2025-datacenter-g2"
+    version   = "latest"
+  }
+
+  os_disk {
+    caching              = "ReadWrite"
+    storage_account_type = "Standard_LRS"
+  }
 }
 
-resource "azurerm_dns_a_record" "www" {
-  name                = "www"
-  zone_name           = azurerm_dns_zone.public.name
+resource "azurerm_windows_virtual_machine" "manufacturing" {
+  name                = "ManufacturingVM"
+  computer_name       = "ManufacturingVM"
+  location            = azurerm_resource_group.lab.location
   resource_group_name = azurerm_resource_group.lab.name
-  ttl                 = 1
-  records             = [var.sensor_vm_ip]
+  size                = "Standard_D2s_v3"
+  admin_username      = var.admin_username
+  admin_password      = var.admin_password
+  network_interface_ids = [azurerm_network_interface.manufacturing_vm.id]
+
+  provision_vm_agent         = true
+  allow_extension_operations  = true
+  source_image_reference {
+    publisher = "MicrosoftWindowsServer"
+    offer     = "WindowsServer"
+    sku       = "2025-datacenter-g2"
+    version   = "latest"
+  }
+
+  os_disk {
+    caching              = "ReadWrite"
+    storage_account_type = "Standard_LRS"
+  }
 }
 
-resource "azurerm_private_dns_zone" "private" {
-  name                = var.private_dns_zone_name
-  resource_group_name = azurerm_resource_group.lab.name
+resource "azurerm_virtual_network_peering" "core_to_manufacturing" {
+  name                      = "CoreServicesVnet-to-ManufacturingVnet"
+  resource_group_name       = azurerm_resource_group.lab.name
+  virtual_network_name      = azurerm_virtual_network.core.name
+  remote_virtual_network_id = azurerm_virtual_network.manufacturing.id
+  allow_virtual_network_access = true
+  allow_forwarded_traffic   = true
 }
 
-resource "azurerm_private_dns_zone_virtual_network_link" "manufacturing_link" {
-  name                  = "manufacturing-link"
+resource "azurerm_virtual_network_peering" "manufacturing_to_core" {
+  name                      = "ManufacturingVnet-to-CoreServicesVnet"
+  resource_group_name       = azurerm_resource_group.lab.name
+  virtual_network_name      = azurerm_virtual_network.manufacturing.name
+  remote_virtual_network_id = azurerm_virtual_network.core.id
+  allow_virtual_network_access = true
+  allow_forwarded_traffic   = true
+}
+
+resource "azurerm_route_table" "core_services" {
+  name                          = local.rt_name
+  location                      = azurerm_resource_group.lab.location
+  resource_group_name           = azurerm_resource_group.lab.name
+  bgp_route_propagation_enabled = false
+}
+
+resource "azurerm_route" "perimeter_to_core" {
+  name                   = "PerimetertoCore"
   resource_group_name    = azurerm_resource_group.lab.name
-  private_dns_zone_name  = azurerm_private_dns_zone.private.name
-  virtual_network_id     = azurerm_virtual_network.manufacturing.id
+  route_table_name       = azurerm_route_table.core_services.name
+  address_prefix         = "10.0.0.0/16"
+  next_hop_type          = "VirtualAppliance"
+  next_hop_in_ip_address = "10.0.1.7"
 }
 
-resource "azurerm_private_dns_a_record" "sensorvm" {
-  name                = "sensorvm"
-  zone_name           = azurerm_private_dns_zone.private.name
-  resource_group_name = azurerm_resource_group.lab.name
-  ttl                 = 1
-  records             = [var.sensor_vm_ip]
+resource "azurerm_subnet_route_table_association" "perimeter" {
+  subnet_id      = azurerm_subnet.perimeter.id
+  route_table_id = azurerm_route_table.core_services.id
 }
 
-output "core_services_vnet" {
-  value       = azurerm_virtual_network.core_services.name
-  description = "Task 1: CoreServicesVnet created in Terraform."
+output "resource_group_name" {
+  value       = azurerm_resource_group.lab.name
+  description = "Resource group."
 }
 
-output "manufacturing_vnet" {
+output "core_services_vnet_name" {
+  value       = azurerm_virtual_network.core.name
+  description = "Core services virtual network."
+}
+
+output "manufacturing_vnet_name" {
   value       = azurerm_virtual_network.manufacturing.name
-  description = "Task 2: ManufacturingVnet created in Terraform."
+  description = "Manufacturing virtual network."
 }
 
-output "asg_name" {
-  value       = azurerm_application_security_group.asg_web.name
-  description = "Task 3: Application Security Group name."
+output "core_services_vm_private_ip" {
+  value       = azurerm_network_interface.core_vm.private_ip_address
+  description = "Private IP address of CoreServicesVM."
 }
 
-output "nsg_name" {
-  value       = azurerm_network_security_group.secure.name
-  description = "Task 3: Network Security Group name."
-}
-
-output "public_dns_zone" {
-  value       = azurerm_dns_zone.public.name
-  description = "Task 4: Public DNS zone."
-}
-
-output "private_dns_zone" {
-  value       = azurerm_private_dns_zone.private.name
-  description = "Task 4: Private DNS zone."
+output "manufacturing_vm_private_ip" {
+  value       = azurerm_network_interface.manufacturing_vm.private_ip_address
+  description = "Private IP address of ManufacturingVM."
 }
