@@ -3,40 +3,62 @@ resource "azurerm_resource_group" "rg9" {
   location = var.resource_group_location
 }
 
-resource "random_string" "suffix" {
-  length  = 6
-  special = false
-  upper   = false
-}
-
-resource "azurerm_container_group" "aci" {
-  name                = var.container_name
+resource "azurerm_log_analytics_workspace" "aca" {
+  name                = var.log_analytics_workspace_name
   location            = azurerm_resource_group.rg9.location
   resource_group_name = azurerm_resource_group.rg9.name
-  ip_address_type     = "Public"
-  dns_name_label      = "${var.dns_name_label_prefix}-${random_string.suffix.result}"
-  os_type             = "Linux"
-  restart_policy      = "Always"
+  sku                 = "PerGB2018"
+  retention_in_days   = 30
+}
 
-  container {
-    name   = var.container_name
-    image  = var.container_image
-    cpu    = var.cpu_cores
-    memory = var.memory_in_gb
+resource "azurerm_container_app_environment" "aca" {
+  name                       = var.container_app_environment_name
+  location                   = azurerm_resource_group.rg9.location
+  resource_group_name        = azurerm_resource_group.rg9.name
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.aca.id
+}
 
-    ports {
-      port     = var.container_port
-      protocol = "TCP"
+resource "azurerm_container_app" "my_app" {
+  name                         = var.container_app_name
+  resource_group_name          = azurerm_resource_group.rg9.name
+  container_app_environment_id = azurerm_container_app_environment.aca.id
+  revision_mode                = "Single"
+
+  ingress {
+    external_enabled = true
+    target_port      = var.container_port
+    transport        = "auto"
+
+    traffic_weight {
+      percentage      = 100
+      latest_revision = true
     }
+  }
+
+  template {
+    container {
+      name   = var.container_app_name
+      image  = var.container_image
+      cpu    = var.cpu_cores
+      memory = var.memory_in_gb
+    }
+
+    min_replicas = 1
+    max_replicas = 1
   }
 }
 
-output "container_fqdn" {
-  value       = azurerm_container_group.aci.fqdn
-  description = "Public FQDN of the Azure Container Instance."
+output "resource_group_name" {
+  value       = azurerm_resource_group.rg9.name
+  description = "Resource group that contains the Azure Container Apps resources."
 }
 
-output "container_ip_address" {
-  value       = azurerm_container_group.aci.ip_address
-  description = "Public IP address of the Azure Container Instance."
+output "container_app_environment_name" {
+  value       = azurerm_container_app_environment.aca.name
+  description = "Azure Container Apps environment name."
+}
+
+output "container_app_url" {
+  value       = azurerm_container_app.my_app.ingress[0].fqdn
+  description = "Public URL of the Azure Container App."
 }

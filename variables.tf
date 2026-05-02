@@ -16,42 +16,48 @@ variable "resource_group_name" {
 
 variable "resource_group_location" {
   type        = string
-  description = "Azure region for the resource group and container instance."
+  description = "Azure region for the resource group, Container Apps environment, and container app."
   default     = "eastus"
 }
 
-variable "container_name" {
+variable "container_app_environment_name" {
   type        = string
-  description = "Azure Container Instance name."
-  default     = "az104-c1"
+  description = "Azure Container Apps environment name."
+  default     = "my-environment"
 }
 
-variable "dns_name_label_prefix" {
+variable "container_app_name" {
   type        = string
-  description = "Prefix for the globally unique DNS name label."
-  default     = "az104-c1"
+  description = "Azure Container App name."
+  default     = "my-app"
+}
+
+variable "log_analytics_workspace_name" {
+  type        = string
+  description = "Log Analytics workspace name for the Container Apps environment."
+  default     = "my-environment-law"
 }
 
 variable "container_image" {
   type        = string
-  description = "Public container image to deploy."
-  default     = "mcr.microsoft.com/azuredocs/aci-helloworld:latest"
+  description = "Public quickstart image used by the Container App."
+  default     = "mcr.microsoft.com/azuredocs/containerapps-helloworld:latest"
 }
 
 variable "container_port" {
   type        = number
-  description = "Port exposed by the container instance."
+  description = "Port exposed by the container app."
   default     = 80
 }
 
 variable "cpu_cores" {
   type        = number
   description = "CPU cores allocated to the container."
-  default     = 1
+  default     = 0.25
 }
 
 variable "memory_in_gb" {
-  type        = number
-  description = "Memory allocated to the container in GB."
-  default     = 1.5
+  type        = string
+  description = "Memory allocated to the container."
+  default     = "0.5Gi"
 }
