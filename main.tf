@@ -1,52 +1,44 @@
 data "azurerm_client_config" "current" {}
 
-resource "random_string" "storage_suffix" {
-  length  = 6
+resource "random_string" "suffix" {
+  length  = 5
   upper   = false
+  lower   = true
   numeric = true
   special = false
 }
 
 locals {
-  storage_account_name = substr(lower("${var.storage_account_prefix}${random_string.storage_suffix.result}"), 0, 24)
-
-  common_tags = merge(var.tags, {
-    managed_by = "terraform"
-    lab        = "az104-lab10"
-  })
+  name_prefix = "az104-lab11"
+  common_tags  = var.tags
+  rg_name      = var.resource_group_name
 }
 
-resource "azurerm_resource_group" "region1" {
-  name     = var.resource_group_region1_name
-  location = var.location_region1
+resource "azurerm_resource_group" "this" {
+  name     = local.rg_name
+  location = var.location
   tags     = local.common_tags
 }
 
-resource "azurerm_resource_group" "region2" {
-  name     = var.resource_group_region2_name
-  location = var.location_region2
-  tags     = local.common_tags
-}
-
-resource "azurerm_virtual_network" "region1" {
+resource "azurerm_virtual_network" "this" {
   name                = "${var.vm_name}-vnet"
-  location            = azurerm_resource_group.region1.location
-  resource_group_name = azurerm_resource_group.region1.name
-  address_space       = var.address_space_region1
+  location            = azurerm_resource_group.this.location
+  resource_group_name = azurerm_resource_group.this.name
+  address_space       = var.address_space
   tags                = local.common_tags
 }
 
-resource "azurerm_subnet" "region1" {
+resource "azurerm_subnet" "this" {
   name                 = "${var.vm_name}-subnet"
-  resource_group_name  = azurerm_resource_group.region1.name
-  virtual_network_name = azurerm_virtual_network.region1.name
-  address_prefixes     = var.subnet_prefix_region1
+  resource_group_name   = azurerm_resource_group.this.name
+  virtual_network_name  = azurerm_virtual_network.this.name
+  address_prefixes      = var.subnet_prefixes
 }
 
-resource "azurerm_network_security_group" "region1" {
+resource "azurerm_network_security_group" "this" {
   name                = "${var.vm_name}-nsg"
-  location            = azurerm_resource_group.region1.location
-  resource_group_name = azurerm_resource_group.region1.name
+  location            = azurerm_resource_group.this.location
+  resource_group_name = azurerm_resource_group.this.name
   tags                = local.common_tags
 
   security_rule {
@@ -62,48 +54,49 @@ resource "azurerm_network_security_group" "region1" {
   }
 }
 
-resource "azurerm_subnet_network_security_group_association" "region1" {
-  subnet_id                 = azurerm_subnet.region1.id
-  network_security_group_id = azurerm_network_security_group.region1.id
+resource "azurerm_subnet_network_security_group_association" "this" {
+  subnet_id                 = azurerm_subnet.this.id
+  network_security_group_id  = azurerm_network_security_group.this.id
 }
 
-resource "azurerm_public_ip" "vm" {
+resource "azurerm_public_ip" "this" {
   name                = "${var.vm_name}-pip"
-  location            = azurerm_resource_group.region1.location
-  resource_group_name = azurerm_resource_group.region1.name
+  location            = azurerm_resource_group.this.location
+  resource_group_name = azurerm_resource_group.this.name
   allocation_method   = "Static"
   sku                 = "Standard"
   tags                = local.common_tags
 }
 
-resource "azurerm_network_interface" "vm" {
+resource "azurerm_network_interface" "this" {
   name                = "${var.vm_name}-nic"
-  location            = azurerm_resource_group.region1.location
-  resource_group_name = azurerm_resource_group.region1.name
+  location            = azurerm_resource_group.this.location
+  resource_group_name = azurerm_resource_group.this.name
   tags                = local.common_tags
 
   ip_configuration {
     name                          = "ipconfig1"
-    subnet_id                     = azurerm_subnet.region1.id
+    subnet_id                     = azurerm_subnet.this.id
     private_ip_address_allocation = "Dynamic"
-    public_ip_address_id          = azurerm_public_ip.vm.id
+    public_ip_address_id          = azurerm_public_ip.this.id
   }
 }
 
-resource "azurerm_windows_virtual_machine" "vm" {
+resource "azurerm_windows_virtual_machine" "this" {
   name                = var.vm_name
-  location            = azurerm_resource_group.region1.location
-  resource_group_name = azurerm_resource_group.region1.name
+  computer_name       = var.vm_name
+  location            = azurerm_resource_group.this.location
+  resource_group_name = azurerm_resource_group.this.name
   size                = var.vm_size
   admin_username      = var.admin_username
   admin_password      = var.admin_password
   network_interface_ids = [
-    azurerm_network_interface.vm.id,
+    azurerm_network_interface.this.id
   ]
-  computer_name       = var.vm_name
-  provision_vm_agent  = true
-  patch_mode          = "AutomaticByOS"
-  tags                = local.common_tags
+
+  provision_vm_agent = true
+  patch_mode         = "AutomaticByOS"
+  tags               = local.common_tags
 
   os_disk {
     caching              = "ReadWrite"
@@ -121,142 +114,161 @@ resource "azurerm_windows_virtual_machine" "vm" {
   boot_diagnostics {}
 }
 
-resource "azurerm_virtual_network" "region2" {
-  name                = "${var.vm_name}-dr-vnet"
-  location            = azurerm_resource_group.region2.location
-  resource_group_name = azurerm_resource_group.region2.name
-  address_space       = var.address_space_region2
+resource "azurerm_log_analytics_workspace" "this" {
+  name                = "${local.name_prefix}-${random_string.suffix.result}"
+  location            = azurerm_resource_group.this.location
+  resource_group_name = azurerm_resource_group.this.name
+  sku                 = "PerGB2018"
+  retention_in_days    = var.log_analytics_retention_days
   tags                = local.common_tags
 }
 
-resource "azurerm_subnet" "region2" {
-  name                 = "${var.vm_name}-dr-subnet"
-  resource_group_name  = azurerm_resource_group.region2.name
-  virtual_network_name = azurerm_virtual_network.region2.name
-  address_prefixes     = var.subnet_prefix_region2
-}
-
-resource "azurerm_public_ip" "dr_vm" {
-  name                = "${var.vm_name}-dr-pip"
-  location            = azurerm_resource_group.region2.location
-  resource_group_name = azurerm_resource_group.region2.name
-  allocation_method   = "Static"
-  sku                 = "Standard"
+resource "azurerm_monitor_data_collection_rule" "vm_insights" {
+  name                = "${local.name_prefix}-dcr"
+  location            = azurerm_resource_group.this.location
+  resource_group_name = azurerm_resource_group.this.name
+  kind                = "Windows"
   tags                = local.common_tags
+
+  destinations {
+    log_analytics {
+      name                 = "la"
+      workspace_resource_id = azurerm_log_analytics_workspace.this.id
+    }
+  }
+
+  data_sources {
+    performance_counter {
+      name                          = "vmPerformance"
+      streams                       = ["Microsoft-InsightsMetrics"]
+      sampling_frequency_in_seconds = 60
+      counter_specifiers = [
+        "\\Processor(_Total)\\% Processor Time",
+        "\\Memory\\Available MBytes",
+      ]
+    }
+  }
+
+  data_flow {
+    streams      = ["Microsoft-InsightsMetrics"]
+    destinations = ["la"]
+  }
 }
 
-resource "azurerm_storage_account" "cache_and_diagnostics" {
-  name                     = local.storage_account_name
-  location                 = azurerm_resource_group.region1.location
-  resource_group_name      = azurerm_resource_group.region1.name
-  account_tier             = "Standard"
-  account_replication_type  = "LRS"
-  account_kind             = "StorageV2"
-  min_tls_version          = "TLS1_2"
-  allow_nested_items_to_be_public = false
-  tags                     = local.common_tags
+resource "azurerm_virtual_machine_extension" "azure_monitor_agent" {
+  name                 = "AzureMonitorWindowsAgent"
+  virtual_machine_id   = azurerm_windows_virtual_machine.this.id
+  publisher            = "Microsoft.Azure.Monitor"
+  type                 = "AzureMonitorWindowsAgent"
+  type_handler_version = "1.0"
+  auto_upgrade_minor_version = true
 }
 
-resource "azurerm_recovery_services_vault" "region1" {
-  name                = var.vault_region1_name
-  location            = azurerm_resource_group.region1.location
-  resource_group_name = azurerm_resource_group.region1.name
-  sku                 = "Standard"
-  storage_mode_type   = "GeoRedundant"
-  public_network_access_enabled = true
+resource "azurerm_monitor_data_collection_rule_association" "vm" {
+  name                    = "${var.vm_name}-dcr-association"
+  target_resource_id      = azurerm_windows_virtual_machine.this.id
+  data_collection_rule_id = azurerm_monitor_data_collection_rule.vm_insights.id
+}
+
+resource "azurerm_monitor_action_group" "ops" {
+  name                = "alert-the-operations-team"
+  resource_group_name = azurerm_resource_group.this.name
+  short_name          = "AlertOpsTeam"
   tags                = local.common_tags
-}
 
-resource "azurerm_backup_policy_vm" "region1" {
-  name                            = "az104-backup"
-  resource_group_name             = azurerm_resource_group.region1.name
-  recovery_vault_name             = azurerm_recovery_services_vault.region1.name
-  timezone                        = var.time_zone
-  policy_type                     = "V1"
-  instant_restore_retention_days  = 2
-
-  backup {
-    frequency = "Daily"
-    time      = "00:00"
-  }
-
-  retention_daily {
-    count = 7
+  email_receiver {
+    name                    = "VM was deleted"
+    email_address           = var.alert_email
+    use_common_alert_schema = true
   }
 }
 
-resource "azurerm_backup_protected_vm" "region1" {
-  resource_group_name = azurerm_resource_group.region1.name
-  recovery_vault_name = azurerm_recovery_services_vault.region1.name
-  source_vm_id        = azurerm_windows_virtual_machine.vm.id
-  backup_policy_id    = azurerm_backup_policy_vm.region1.id
-
-  depends_on = [
-    azurerm_backup_policy_vm.region1,
-    azurerm_windows_virtual_machine.vm,
-  ]
-}
-
-resource "azurerm_monitor_diagnostic_setting" "region1" {
-  name                       = "LogsAndMetricsToStorage"
-  target_resource_id         = azurerm_recovery_services_vault.region1.id
-  storage_account_id         = azurerm_storage_account.cache_and_diagnostics.id
-  enabled_log {
-    category = "AzureBackupReport"
-  }
-  enabled_log {
-    category = "AddonAzureBackupJobs"
-  }
-  enabled_log {
-    category = "AddonAzureBackupAlerts"
-  }
-  enabled_log {
-    category = "AzureSiteRecoveryJobs"
-  }
-  enabled_log {
-    category = "AzureSiteRecoveryEvents"
-  }
-  enabled_metric {
-    category = "AllMetrics"
-  }
-}
-
-resource "azurerm_recovery_services_vault" "region2" {
-  name                = var.vault_region2_name
-  location            = azurerm_resource_group.region2.location
-  resource_group_name = azurerm_resource_group.region2.name
-  sku                 = "Standard"
-  storage_mode_type   = "GeoRedundant"
-  public_network_access_enabled = true
+resource "azurerm_monitor_activity_log_alert" "vm_deleted" {
+  name                = "VM-was-deleted"
+  resource_group_name = azurerm_resource_group.this.name
+  location            = "global"
+  scopes              = ["/subscriptions/${var.subscription_id}"]
+  description         = "A VM in the subscription was deleted."
+  enabled             = true
   tags                = local.common_tags
+
+  criteria {
+    category       = "Administrative"
+    operation_name = "Microsoft.Compute/virtualMachines/delete"
+  }
+
+  action {
+    action_group_id = azurerm_monitor_action_group.ops.id
+  }
 }
 
-output "primary_resource_group_name" {
-  value       = azurerm_resource_group.region1.name
-  description = "Primary resource group."
+resource "azurerm_monitor_alert_processing_rule_suppression" "planned_maintenance" {
+  name                = "PlannedMaintenance"
+  resource_group_name = azurerm_resource_group.this.name
+  scopes              = ["/subscriptions/${var.subscription_id}"]
+  description         = "Suppress notifications during planned maintenance."
+  enabled             = true
+  tags                = local.common_tags
+
+  schedule {
+    time_zone = var.time_zone
+
+    recurrence {
+      daily {
+        start_time = "22:00:00"
+        end_time   = "07:00:00"
+      }
+    }
+  }
 }
 
-output "secondary_resource_group_name" {
-  value       = azurerm_resource_group.region2.name
-  description = "Secondary resource group."
+output "resource_group_name" {
+  description = "Resource group."
+  value       = azurerm_resource_group.this.name
 }
 
-output "primary_vault_name" {
-  value       = azurerm_recovery_services_vault.region1.name
-  description = "Recovery Services vault used for backup."
-}
-
-output "secondary_vault_name" {
-  value       = azurerm_recovery_services_vault.region2.name
-  description = "Recovery Services vault used for replication."
+output "vm_name" {
+  description = "Windows virtual machine name."
+  value       = azurerm_windows_virtual_machine.this.name
 }
 
 output "vm_public_ip" {
-  value       = azurerm_public_ip.vm.ip_address
-  description = "Public IP address of the primary VM."
+  description = "Public IP address assigned to the VM."
+  value       = azurerm_public_ip.this.ip_address
 }
 
-output "storage_account_name" {
-  value       = azurerm_storage_account.cache_and_diagnostics.name
-  description = "Storage account used for diagnostics and ASR staging cache."
+output "log_analytics_workspace_name" {
+  description = "Log Analytics workspace name."
+  value       = azurerm_log_analytics_workspace.this.name
+}
+
+output "log_analytics_workspace_id" {
+  description = "Log Analytics workspace resource ID."
+  value       = azurerm_log_analytics_workspace.this.id
+}
+
+output "action_group_name" {
+  description = "Monitor action group name."
+  value       = azurerm_monitor_action_group.ops.name
+}
+
+output "alert_rule_name" {
+  description = "Alert rule name."
+  value       = azurerm_monitor_activity_log_alert.vm_deleted.name
+}
+
+output "processing_rule_name" {
+  description = "Alert processing rule name."
+  value       = azurerm_monitor_alert_processing_rule_suppression.planned_maintenance.name
+}
+
+output "kql_query" {
+  description = "Query."
+  value = <<-EOT
+InsightsMetrics
+| where TimeGenerated > ago(1h)
+| where Name == "UtilizationPercentage"
+| summarize avg(Val) by bin(TimeGenerated, 5m), Computer
+| render timechart
+EOT
 }
